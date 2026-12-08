@@ -14,8 +14,8 @@ https://bbb.com/webhooks?url=https://aaa.com/webhooks/123
 
 - **Catch-all 라우팅:** `/favicon.ico`를 제외한 모든 경로(`/`, `/webhooks`, `/api/test` 등)에서 요청 메서드(`POST` / `GET`)만 구분해 처리합니다.
 - **`POST` (수신 및 비동기 포워딩):**
-  - 요청 Body를 원본 바이트(`arrayBuffer`)로 읽어 `WEBHOOK_RELAY_KV`의 단일 키 `last_webhook`에 **1시간(`expirationTtl: 3600`)** 동안 덮어쓰기 저장합니다.
-  - `?url=` 파라미터가 있으면 `ctx.waitUntil()`을 이용해 백그라운드에서 원본 Body와 주요 헤더(`Content-Type`, 서명 헤더 등)를 유지한 채 대상 URL로 `POST` 포워딩합니다.
+  - `?url=` 파라미터가 있으면 `request.body.tee()`와 `ctx.waitUntil()`을 이용해 원본 Body(고용량 이미지·영상 첨부 포함)와 주요 헤더(`Content-Type`, 서명 헤더 등)를 유지한 채 대상 URL로 백그라운드 스트리밍 `POST` 포워딩합니다.
+  - KV(`WEBHOOK_RELAY_KV`, 단일 키 `last_webhook`, **1시간(`expirationTtl: 3600`)** 덮어쓰기)에는 사진·영상·바이너리 첨부 데이터를 요약 표시 없이 완전히 제외하고 순수 텍스트/JSON 내용만 추출해 저장합니다. (고용량 파일이 첨부되어도 KV 25 MiB 한도 오류 없이 텍스트만 정상 표시됩니다.)
   - 발신자(Discord, GitHub 등)에게는 타임아웃 없이 즉시 `200 OK`를 반환합니다.
   - 인코딩된 URL과 인코딩되지 않은 쿼리(`?url=https://aaa.com/hook?a=1&b=2`)를 모두 지원하며, 자기 자신 호스트 및 `X-Webhook-Relayed` 헤더를 통한 무한 루프를 차단합니다.
   - KV 쓰기 제한(`429`) 등의 KV 저장 오류가 발생하더라도 포워딩과 `200 OK` 응답에는 영향을 주지 않습니다.
