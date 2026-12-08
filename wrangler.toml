@@ -1,0 +1,8 @@
+name = "webhook-relay"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+[[kv_namespaces]]
+binding = "WEBHOOK_RELAY_KV"
+id = "__WEBHOOK_RELAY_KV__"
