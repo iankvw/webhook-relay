@@ -20,8 +20,8 @@ https://bbb.com/webhooks?url=https://aaa.com/webhooks/123
   - 인코딩된 URL과 인코딩되지 않은 쿼리(`?url=https://aaa.com/hook?a=1&b=2`)를 모두 지원하며, 자기 자신 호스트 및 `X-Webhook-Relayed` 헤더를 통한 무한 루프를 차단합니다.
   - KV 쓰기 제한(`429`) 등의 KV 저장 오류가 발생하더라도 포워딩과 `200 OK` 응답에는 영향을 주지 않습니다.
 - **`GET` (조회):**
-  - `last_webhook` 키를 조회해 데이터가 있으면 `text/plain; charset=utf-8` (`X-Content-Type-Options: nosniff`)로 안전하게 출력합니다. JSON 형식이면 자동으로 들여쓰기(Pretty-print)하여 보여줍니다.
-  - 데이터가 없거나 1시간이 지나 만료된 경우 빈 본문과 함께 `404`를 반환합니다.
+  - `last_webhook` 키를 조회해 데이터가 있으면 완전 검정 배경(`#000000`)과 흰 글씨(`#ffffff`)의 다크모드·상하좌우 여백이 적용된 HTML 페이지(`text/html; charset=utf-8`, XSS 이스케이프 및 CSP 적용)로 출력합니다. JSON 형식이면 자동으로 들여쓰기(Pretty-print)하여 보여줍니다.
+  - 데이터가 없거나 1시간이 지나 만료된 경우에도 동일한 검정 배경(`#000000`)의 빈 화면과 함께 `404`를 반환합니다.
 - **기타 메서드:** `405 Method Not Allowed` (`Allow: GET, POST`)를 반환합니다.
 
 ## 라우팅 및 보안 설정

@@ -8,7 +8,9 @@ import worker, {
   extractTargetUrl,
   validateTargetUrl,
   buildForwardHeaders,
+  escapeHtml,
   formatPayloadForDisplay,
+  renderHtmlPage,
 } from "../src/index.js";
 
 function createMockKv() {
@@ -56,14 +58,18 @@ function createMockCtx() {
   };
 }
 
-test("GET returns 404 with empty body on any path when KV has no data", async () => {
+test("GET returns 404 with empty dark-mode HTML body on any path when KV has no data", async () => {
   const kv = createMockKv();
   const env = { WEBHOOK_RELAY_KV: kv };
 
   for (const path of ["/", "/webhooks", "/api/test/123"]) {
     const res = await worker.fetch(new Request(`https://bbb.com${path}`), env, createMockCtx());
     assert.equal(res.status, 404);
-    assert.equal(await res.text(), "");
+    assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
+    const html = await res.text();
+    assert.ok(html.includes("background-color: #000000;"));
+    assert.ok(html.includes("<body></body>"));
+    assert.ok(!html.includes("<pre>"));
   }
 });
 
@@ -77,7 +83,7 @@ test("GET /favicon.ico returns 404 immediately without querying KV even when dat
   assert.equal(kv.getCalls.length, 0);
 });
 
-test("POST stores payload with 3600s TTL and GET pretty-prints JSON safely across any path", async () => {
+test("POST stores payload with 3600s TTL and GET renders dark-mode HTML with pretty-printed JSON and margins", async () => {
   const kv = createMockKv();
   const env = { WEBHOOK_RELAY_KV: kv };
   const ctx = createMockCtx();
@@ -101,13 +107,22 @@ test("POST stores payload with 3600s TTL and GET pretty-prints JSON safely acros
 
   const getRes = await worker.fetch(new Request("https://bbb.com/inspect"), env, createMockCtx());
   assert.equal(getRes.status, 200);
-  assert.equal(getRes.headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(getRes.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(getRes.headers.get("x-content-type-options"), "nosniff");
   assert.equal(getRes.headers.get("cache-control"), "no-store");
-  assert.equal(await getRes.text(), JSON.stringify(JSON.parse(compactJson), null, 2));
+  assert.ok(getRes.headers.get("content-security-policy")?.includes("default-src 'none'"));
+
+  const html = await getRes.text();
+  assert.ok(html.includes('color-scheme: dark'));
+  assert.ok(html.includes("background-color: #000000;"));
+  assert.ok(html.includes("color: #ffffff;"));
+  assert.ok(html.includes("padding: 24px 28px;"));
+
+  const expectedPretty = escapeHtml(JSON.stringify(JSON.parse(compactJson), null, 2));
+  assert.ok(html.includes(`<pre>${expectedPretty}</pre>`));
 });
 
-test("Second POST overwrites last_webhook and expires after 3600 seconds", async () => {
+test("Second POST overwrites last_webhook, escapes XSS in HTML output, and expires after 3600 seconds", async () => {
   const kv = createMockKv();
   const env = { WEBHOOK_RELAY_KV: kv };
 
@@ -132,13 +147,18 @@ test("Second POST overwrites last_webhook and expires after 3600 seconds", async
 
   const getRes1 = await worker.fetch(new Request("https://bbb.com/"), env, createMockCtx());
   assert.equal(getRes1.status, 200);
-  assert.equal(getRes1.headers.get("content-type"), "text/plain; charset=utf-8");
-  assert.equal(await getRes1.text(), xssText);
+  assert.equal(getRes1.headers.get("content-type"), "text/html; charset=utf-8");
+  const html1 = await getRes1.text();
+  assert.ok(!html1.includes("<script>"));
+  assert.ok(html1.includes("<pre>&lt;script&gt;alert(1)&lt;/script&gt; hello</pre>"));
 
   kv.advanceTime(3600);
   const getRes2 = await worker.fetch(new Request("https://bbb.com/"), env, createMockCtx());
   assert.equal(getRes2.status, 404);
-  assert.equal(await getRes2.text(), "");
+  assert.equal(getRes2.headers.get("content-type"), "text/html; charset=utf-8");
+  const html2 = await getRes2.text();
+  assert.ok(html2.includes("<body></body>"));
+  assert.ok(!html2.includes("<pre>"));
 });
 
 test("POST forwards asynchronously via ctx.waitUntil with raw bytes, unencoded query params, and original headers", async () => {
@@ -357,4 +377,7 @@ test("Helper functions validate and format correctly", () => {
   assert.equal(copied.get("cf-ipcountry"), null);
   assert.equal(copied.get("content-type"), "application/json");
   assert.equal(copied.get("x-webhook-relayed"), "1");
+  assert.equal(escapeHtml(`<&>"'`), "&lt;&amp;&gt;&quot;&#39;");
+  assert.ok(renderHtmlPage(null).includes("<body></body>"));
+  assert.ok(renderHtmlPage("a & b").includes("<pre>a &amp; b</pre>"));
 });

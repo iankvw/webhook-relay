@@ -99,6 +99,29 @@ export function buildForwardHeaders(incomingHeaders) {
   return headers;
 }
 
+const HTML_HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy":
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+};
+
+/**
+ * Escapes HTML special characters to prevent XSS inside the viewer.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 /**
  * Pretty-prints valid JSON payloads; returns raw text unchanged otherwise.
  *
@@ -112,6 +135,51 @@ export function formatPayloadForDisplay(rawText) {
   } catch {
     return rawText;
   }
+}
+
+/**
+ * Renders the GET viewer page in pure dark mode (#000000 background, #ffffff text)
+ * with outer padding and responsive word-wrapping.
+ *
+ * @param {string | null} formattedText
+ * @returns {string}
+ */
+export function renderHtmlPage(formattedText = null) {
+  const bodyContent =
+    formattedText === null ? "" : `<pre>${escapeHtml(formattedText)}</pre>`;
+
+  return `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Webhook Relay</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: #000000;
+    color: #ffffff;
+  }
+  body {
+    padding: 24px 28px;
+    box-sizing: border-box;
+  }
+  pre {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 14px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+</style>
+</head>
+<body>${bodyContent}</body>
+</html>`;
 }
 
 export default {
@@ -138,22 +206,15 @@ export default {
 
       const stored = await env.WEBHOOK_RELAY_KV.get(KV_KEY);
       if (stored === null) {
-        return new Response("", {
+        return new Response(renderHtmlPage(null), {
           status: 404,
-          headers: {
-            "Content-Type": "text/plain; charset=utf-8",
-            "Cache-Control": "no-store",
-          },
+          headers: HTML_HEADERS,
         });
       }
 
-      return new Response(formatPayloadForDisplay(stored), {
+      return new Response(renderHtmlPage(formatPayloadForDisplay(stored)), {
         status: 200,
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Cache-Control": "no-store",
-          "X-Content-Type-Options": "nosniff",
-        },
+        headers: HTML_HEADERS,
       });
     }
 
